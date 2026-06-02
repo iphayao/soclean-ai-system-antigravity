@@ -147,11 +147,41 @@ class AgentRunBase(BaseModel):
     campaign_id: int
     status: str
 
+# --- LLM Usage Log Schemas ---
+class LLMUsageLogBase(BaseModel):
+    model_name: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+class LLMUsageLog(LLMUsageLogBase):
+    id: int
+    run_id: Optional[int] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Prompt Version Schemas ---
+class PromptVersionBase(BaseModel):
+    agent_name: str
+    version: int
+    prompt_template: str
+
+class PromptVersion(PromptVersionBase):
+    id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class AgentRun(AgentRunBase):
     id: int
     created_at: datetime
     updated_at: datetime
     steps: List[AgentRunStep] = []
+    llm_logs: List[LLMUsageLog] = []
 
     model_config = ConfigDict(from_attributes=True)
+
 

@@ -45,6 +45,7 @@ services:
       - "8000:8000"
     volumes:
       - ./apps/api:/app
+      - ./prompts:/prompts
     depends_on:
       db:
         condition: service_healthy

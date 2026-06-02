@@ -243,10 +243,16 @@ def test_agent_workflow_trigger_and_logging(client: TestClient):
     assert "LINE" in platforms
 
     # Ensure none of the saved draft copies contain any banned claims (because rewrite cleaned them)
-    from app.agent.workflow import BANNED_WORDS
+    from app.agent.llm import BANNED_WORDS
     for item in items:
         for banned in BANNED_WORDS:
             assert banned not in item["body_content"], f"Banned word '{banned}' was found in saved content!"
+
+    # 6. Verify LLM usage logs are populated
+    llm_logs = run_log.get("llm_logs", [])
+    assert len(llm_logs) >= 1, "Should log LLM usage metrics"
+    assert llm_logs[0]["model_name"] == "mock-model"
+    assert llm_logs[0]["total_tokens"] == 150
 
 
 def test_agent_workflow_max_retries_termination():
@@ -256,11 +262,8 @@ def test_agent_workflow_max_retries_termination():
     """
     from app.agent import agent_graph
     
-    # Set initial state with retry_count = 2 (max allowed is 2) and review_passed = False.
-    # This simulates a situation where content keeps failing review.
-    # The workflow should directly route to save_content and END instead of loops.
     state = {
-        "campaign_id": 9999, # Fake campaign id
+        "campaign_id": 9999,
         "brand_memory": {},
         "customer_insights": "insights",
         "content_strategy": "strategy",
@@ -270,15 +273,50 @@ def test_agent_workflow_max_retries_termination():
         "review_passed": False,
         "review_feedback": "Keeps failing review",
         "retry_count": 2,
-        "run_id": None # No database log
+        "run_id": None
     }
     
-    # Invoke the graph. Since retry_count >= 2, the conditional router will
-    # skip looping back and route straight to save_content node, which fails
-    # on db execution because campaign_id 9999 doesn't exist, OR we can test
-    # the should_continue conditional router helper directly.
     from app.agent.workflow import should_continue
-    
-    # Test should_continue router
     assert should_continue(state) == "save_content", "Should terminate routing to save_content when retry_count reaches 2"
+
+
+def test_llm_service_mock_generation(db_session):
+    """
+    Verify prompt loading, version logging, and structured JSON outputs 
+    within the LLMService boundary.
+    """
+    from app.agent.llm import LLMService
+    
+    # Initialize service
+    llm = LLMService(run_id=None, db_session=db_session)
+    
+    # 1. Test prompt loading and fallback
+    prompt = llm.load_prompt("campaign_planner")
+    assert "campaign_name" in prompt or "Campaign" in prompt
+    
+    # 2. Test mock generation JSON structure
+    res = llm.generate("campaign_planner", {
+        "brand_name": "SoClean",
+        "tone_of_voice": "Friendly",
+        "target_audience": "Families",
+        "brand_guidelines": "None",
+        "campaign_name": "Test Launch",
+        "objective": "Sales",
+        "description": "Launch organic spray"
+    })
+    
+    assert "strategy" in res
+    assert "demographics" in res
+    assert "platforms_plan" in res
+    
+    # 3. Test mock copywriting retry logic
+    copy_res_0 = llm.generate("copywriter", {"retry_count": 0})
+    facebook_item_0 = [item for item in copy_res_0["items"] if item["platform"] == "Facebook"][0]
+    assert "ปลอดภัยที่สุด" in facebook_item_0["body"]
+    
+    copy_res_1 = llm.generate("copywriter", {"retry_count": 1})
+    facebook_item_1 = [item for item in copy_res_1["items"] if item["platform"] == "Facebook"][0]
+    assert "ปลอดภัยที่สุด" not in facebook_item_1["body"]
+    assert "อุ่นใจได้ทุกการใช้งาน" in facebook_item_1["body"]
+
 

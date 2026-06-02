@@ -90,6 +90,7 @@ class AgentRun(Base):
 
     campaign = relationship("Campaign", back_populates="agent_runs")
     steps = relationship("AgentRunStep", back_populates="run", cascade="all, delete-orphan")
+    llm_logs = relationship("LLMUsageLog", back_populates="run", cascade="all, delete-orphan")
 
 class AgentRunStep(Base):
     __tablename__ = "agent_run_steps"
@@ -103,4 +104,27 @@ class AgentRunStep(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     run = relationship("AgentRun", back_populates="steps")
+
+class LLMUsageLog(Base):
+    __tablename__ = "llm_usage_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(Integer, ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True)
+    model_name = Column(String(255), nullable=False)
+    prompt_tokens = Column(Integer, default=0)
+    completion_tokens = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    run = relationship("AgentRun", back_populates="llm_logs")
+
+class PromptVersion(Base):
+    __tablename__ = "prompt_versions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    agent_name = Column(String(255), nullable=False)
+    version = Column(Integer, default=1)
+    prompt_template = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
 

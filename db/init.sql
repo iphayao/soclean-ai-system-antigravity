@@ -9,6 +9,8 @@ DROP TABLE IF EXISTS products CASCADE;
 DROP TABLE IF EXISTS brands CASCADE;
 DROP TABLE IF EXISTS agent_run_steps CASCADE;
 DROP TABLE IF EXISTS agent_runs CASCADE;
+DROP TABLE IF EXISTS llm_usage_logs CASCADE;
+DROP TABLE IF EXISTS prompt_versions CASCADE;
 
 -- Brands Table
 CREATE TABLE brands (
@@ -185,4 +187,25 @@ CREATE TABLE agent_run_steps (
     outputs TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- LLM Usage Logs Table
+CREATE TABLE llm_usage_logs (
+    id SERIAL PRIMARY KEY,
+    run_id INTEGER REFERENCES agent_runs(id) ON DELETE SET NULL,
+    model_name VARCHAR(255) NOT NULL,
+    prompt_tokens INTEGER DEFAULT 0,
+    completion_tokens INTEGER DEFAULT 0,
+    total_tokens INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Prompt Versions Table
+CREATE TABLE prompt_versions (
+    id SERIAL PRIMARY KEY,
+    agent_name VARCHAR(255) NOT NULL,
+    version INTEGER DEFAULT 1,
+    prompt_template TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 

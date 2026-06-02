@@ -6,36 +6,24 @@ from langgraph.graph import StateGraph, START, END
 from app.database import SessionLocal
 from app.models import Brand, Campaign, ContentItem, AgentRunStep
 from .state import ContentFactoryState
-
-# List of banned phrases to avoid in SoClean copies
-BANNED_WORDS = ["ไร้ฝุ่น 100%", "ไม่ก่อภูมิแพ้", "ฆ่าเชื้อโรค", "ปลอดภัยที่สุด"]
+from .llm import LLMService
 
 def get_db_session(config: RunnableConfig = None):
-    """
-    Get SQLAlchemy session from config if available (for test transaction isolation),
-    otherwise create a new one.
-    """
     if config and hasattr(config, "get") and config.get("configurable"):
         configurable = config.get("configurable", {})
         if "db" in configurable:
-            return configurable["db"], False # (session, should_close)
+            return configurable["db"], False
     return SessionLocal(), True
 
 
 def log_step(node_name: str):
-    """
-    Decorator to log inputs and outputs of each LangGraph node execution 
-    into the database agent_run_steps log.
-    """
     def decorator(func):
         @wraps(func)
         def wrapper(state: ContentFactoryState, config: RunnableConfig = None, *args, **kwargs):
-            # Capture state input before run, omitting large dicts for space
             inputs_str = json.dumps({k: v for k, v in state.items() if k not in ["brand_memory"]}, default=str)
             status = "Completed"
             
             try:
-                # Call the node function with config if present
                 result = func(state, config, *args, **kwargs)
                 outputs_str = json.dumps({k: v for k, v in result.items() if k not in ["brand_memory"]}, default=str)
             except Exception as e:
@@ -95,63 +83,149 @@ def load_brand_memory(state: ContentFactoryState, config: RunnableConfig = None)
 
 @log_step("generate_customer_insights")
 def generate_customer_insights(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
-    insights = (
-        "กลุ่มลูกค้าเป้าหมาย: แม่บ้านยุคใหม่และครอบครัวที่มีสัตว์เลี้ยง "
-        "ความต้องการหลัก: กระดาษทิชชูที่สะอาด เนียนนุ่ม ไม่เปื่อยง่าย และฝุ่นน้อยเพื่อป้องกันการจาม"
-    )
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    # Context vars
+    campaign_name = "Mock Campaign"
+    objective = "Awareness"
+    desc = "Clean living description"
+    try:
+        campaign = db.query(Campaign).filter(Campaign.id == state["campaign_id"]).first()
+        if campaign:
+            campaign_name = campaign.name
+            objective = campaign.objective
+            desc = campaign.description
+    finally:
+        if should_close:
+            db.close()
+
+    brand = state.get("brand_memory", {})
+    variables = {
+        "brand_name": brand.get("name", "SoClean"),
+        "tone_of_voice": brand.get("tone_of_voice", "Friendly"),
+        "target_audience": brand.get("target_audience", "Eco friendly"),
+        "brand_guidelines": brand.get("brand_guidelines", ""),
+        "campaign_name": campaign_name,
+        "objective": objective,
+        "description": desc
+    }
+    
+    res = llm.generate("campaign_planner", variables)
     return {
-        "customer_insights": insights
+        "customer_insights": res.get("demographics", "Target audience insights details")
     }
 
 
 @log_step("generate_content_strategy")
 def generate_content_strategy(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
-    strategy = (
-        "กลยุทธ์หลัก: เน้นจุดขายความคุ้มค่าและคุณภาพความนุ่มของ SoClean (หนา 2 ชั้น, 180 แผ่นต่อแพ็ค) "
-        "โดยหลีกเลี่ยงการเคลมเกินจริงตามนโยบายแบรนด์เพื่อสร้างความน่าเชื่อถือในระยะยาว"
-    )
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    campaign_name = "Mock Campaign"
+    objective = "Awareness"
+    desc = "Clean living description"
+    try:
+        campaign = db.query(Campaign).filter(Campaign.id == state["campaign_id"]).first()
+        if campaign:
+            campaign_name = campaign.name
+            objective = campaign.objective
+            desc = campaign.description
+    finally:
+        if should_close:
+            db.close()
+
+    brand = state.get("brand_memory", {})
+    variables = {
+        "brand_name": brand.get("name", "SoClean"),
+        "tone_of_voice": brand.get("tone_of_voice", "Friendly"),
+        "target_audience": brand.get("target_audience", "Eco friendly"),
+        "brand_guidelines": brand.get("brand_guidelines", ""),
+        "campaign_name": campaign_name,
+        "objective": objective,
+        "description": desc
+    }
+    
+    res = llm.generate("campaign_planner", variables)
     return {
-        "content_strategy": strategy
+        "content_strategy": res.get("strategy", "Content strategy details")
     }
 
 
 @log_step("generate_campaign_plan")
 def generate_campaign_plan(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
-    plan = "ช่องทางสื่อสารหลัก: TikTok (คลิปแกะกล่อง), Facebook (โพสต์รีวิวครอบครัว), LINE (โปรโมชั่นยกลัง 50 แพ็ค)"
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    campaign_name = "Mock Campaign"
+    objective = "Awareness"
+    desc = "Clean living description"
+    try:
+        campaign = db.query(Campaign).filter(Campaign.id == state["campaign_id"]).first()
+        if campaign:
+            campaign_name = campaign.name
+            objective = campaign.objective
+            desc = campaign.description
+    finally:
+        if should_close:
+            db.close()
+
+    brand = state.get("brand_memory", {})
+    variables = {
+        "brand_name": brand.get("name", "SoClean"),
+        "tone_of_voice": brand.get("tone_of_voice", "Friendly"),
+        "target_audience": brand.get("target_audience", "Eco friendly"),
+        "brand_guidelines": brand.get("brand_guidelines", ""),
+        "campaign_name": campaign_name,
+        "objective": objective,
+        "description": desc
+    }
+    
+    res = llm.generate("campaign_planner", variables)
     return {
-        "campaign_plan": plan
+        "campaign_plan": res.get("platforms_plan", "Plan for execution across channels")
     }
 
 
 @log_step("generate_content")
 def generate_content(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    brand = state.get("brand_memory", {})
     retry_count = state.get("retry_count", 0)
     
-    if retry_count == 0:
-        # Intentional constraint violation on first run to trigger rewrite validation
-        facebook_body = "ทิชชู SoClean หนา 2 ชั้น 180 แผ่น/แพ็ค สัมผัสเนียนนุ่ม สะอาด ฝุ่นน้อย ไม่ฟุ้งง่าย ปลอดภัยที่สุด!"
-    else:
-        # Compliant revision on retry
-        facebook_body = "ทิชชู SoClean หนา 2 ชั้น 180 แผ่น/แพ็ค สัมผัสเนียนนุ่ม สะอาด ฝุ่นน้อย ไม่ฟุ้งง่าย อุ่นใจได้ทุกการใช้งาน"
-
-    drafts = [
-        {
-            "platform": "Facebook",
-            "title": "SoClean ทิชชูเนียนนุ่มเพื่อครอบครัว",
-            "body_content": facebook_body
-        },
-        {
-            "platform": "TikTok",
-            "title": "แกะกล่อง SoClean 5 แพ็ค คุ้มสุด!",
-            "body_content": "รีวิวด่วน! ทิชชู SoClean หนา 2 ชั้น 180 แผ่น เนื้อสัมผัสเนียนนุ่ม ฝุ่นน้อย ไม่ฟุ้งง่าย ซื้อยกลัง 50 แพ็คคุ้มเวอร์ #SoClean"
-        },
-        {
-            "platform": "LINE",
-            "title": "โปรโมชั่น SoClean ยกลัง 50 แพ็ค",
-            "body_content": "ข่าวดี! ทิชชู SoClean ยกลัง 50 แพ็ค โปรโมชั่นพิเศษวันนี้ หนา 2 ชั้น 180 แผ่น นุ่ม สะอาด ฝุ่นน้อย ไม่ฟุ้งง่าย แชทสั่งซื้อได้เลย"
-        }
-    ]
+    variables = {
+        "brand_name": brand.get("name", "SoClean"),
+        "tone_of_voice": brand.get("tone_of_voice", "Friendly"),
+        "brand_guidelines": brand.get("brand_guidelines", ""),
+        "campaign_plan": state.get("campaign_plan", ""),
+        "content_strategy": state.get("content_strategy", ""),
+        "retry_count": retry_count,
+        "review_feedback": state.get("review_feedback", "")
+    }
     
+    res = llm.generate("copywriter", variables)
+    
+    # Map copywriter output JSON schema to ContentFactoryState drafts structure
+    drafts = []
+    for item in res.get("items", []):
+        body_content = (
+            f"{item.get('hook', '')}\n\n"
+            f"{item.get('body', '')}\n\n"
+            f"{item.get('caption', '')}\n\n"
+            f"CTA: {item.get('cta', '')}\n"
+            f"Hashtags: {', '.join(item.get('hashtags', []))}"
+        )
+        drafts.append({
+            "platform": item.get("platform", "Facebook"),
+            "title": f"{item.get('platform', 'Facebook')} - {item.get('pillar', 'Feature')}",
+            "body_content": body_content
+        })
+        
+    if should_close:
+        db.close()
+        
     return {
         "content_drafts": drafts,
         "retry_count": retry_count + 1
@@ -160,11 +234,26 @@ def generate_content(state: ContentFactoryState, config: RunnableConfig = None) 
 
 @log_step("generate_visual_briefs")
 def generate_visual_briefs(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
-    briefs = [
-        {"platform": "Facebook", "brief": "ภาพถ่ายทิชชูวางข้างขวดสเปรย์อเนกประสงค์ มีสัมผัสแสงแดดอ่อนๆ ดูคลีนและอบอุ่น"},
-        {"platform": "TikTok", "brief": "วิดีโอสั้นรีวิวเปรียบเทียบความนุ่มและการดึงแผ่นทิชชูไม่ให้มีฝุ่นฟุ้งกระจาย"},
-        {"platform": "LINE", "brief": "ภาพกราฟิกกล่องพัสดุยกลัง 50 แพ็ค ระบุโปรโมชั่นชัดเจน"}
-    ]
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    variables = {
+        "content_drafts": json.dumps(state.get("content_drafts", []), default=str)
+    }
+    
+    res = llm.generate("visual_brief", variables)
+    
+    # Map json brief array
+    briefs = []
+    for item in res.get("briefs", []):
+        briefs.append({
+            "platform": item.get("platform"),
+            "brief": item.get("brief")
+        })
+        
+    if should_close:
+        db.close()
+        
     return {
         "visual_briefs": briefs
     }
@@ -172,22 +261,24 @@ def generate_visual_briefs(state: ContentFactoryState, config: RunnableConfig = 
 
 @log_step("review_content")
 def review_content(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
-    drafts = state.get("content_drafts", [])
-    review_passed = True
-    feedback = ""
-
-    for draft in drafts:
-        for banned in BANNED_WORDS:
-            if banned in draft["body_content"]:
-                review_passed = False
-                feedback = f"พบบันทึกคำสั่งต้องห้าม: '{banned}' ในช่องทาง {draft['platform']}. กรุณาแก้ไขข้อความให้ปลอดภัยตามนโยบายแบรนด์"
-                break
-        if not review_passed:
-            break
-            
+    db, should_close = get_db_session(config)
+    llm = LLMService(run_id=state.get("run_id"), db_session=db)
+    
+    variables = {
+        "content_drafts": json.dumps(state.get("content_drafts", []), default=str)
+    }
+    
+    res = llm.generate("reviewer", variables)
+    
+    status = res.get("status", "ready_to_approve")
+    review_passed = (status == "ready_to_approve")
+    
+    if should_close:
+        db.close()
+        
     return {
         "review_passed": review_passed,
-        "review_feedback": feedback
+        "review_feedback": res.get("revision_notes", "")
     }
 
 
