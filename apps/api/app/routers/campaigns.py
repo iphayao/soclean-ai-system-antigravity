@@ -62,3 +62,51 @@ def delete_campaign(campaign_id: int, db: Session = Depends(get_db)):
     db.delete(db_campaign)
     db.commit()
     return None
+
+@router.post("/{campaign_id}/generate-content", response_model=schemas.AgentRun, status_code=status.HTTP_201_CREATED)
+def generate_campaign_content(campaign_id: int, db: Session = Depends(get_db)):
+    # 1. Confirm campaign exists
+    db_campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
+    if db_campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    # 2. Initialize AgentRun database record
+    db_run = models.AgentRun(campaign_id=campaign_id, status="Running")
+    db.add(db_run)
+    db.commit()
+    db.refresh(db_run)
+    
+    # 3. Import agent graph and run workflow
+    from ..agent import agent_graph
+    
+    initial_state = {
+        "campaign_id": campaign_id,
+        "brand_memory": {},
+        "customer_insights": "",
+        "content_strategy": "",
+        "campaign_plan": "",
+        "content_drafts": [],
+        "visual_briefs": [],
+        "review_passed": False,
+        "review_feedback": "",
+        "retry_count": 0,
+        "run_id": db_run.id
+    }
+    
+    try:
+        # Run LangGraph workflow synchronously with db context configuration
+        config = {"configurable": {"db": db}}
+        final_state = agent_graph.invoke(initial_state, config=config)
+        
+        # Update run status
+        db_run.status = "Completed"
+        db.commit()
+        db.refresh(db_run)
+    except Exception as e:
+        db_run.status = "Failed"
+        db.commit()
+        db.refresh(db_run)
+        raise HTTPException(status_code=500, detail=f"Agent workflow execution failed: {str(e)}")
+        
+    return db_run
+

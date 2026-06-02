@@ -49,6 +49,7 @@ class Campaign(Base):
 
     brand = relationship("Brand", back_populates="campaigns")
     content_items = relationship("ContentItem", back_populates="campaign", cascade="all, delete-orphan")
+    agent_runs = relationship("AgentRun", back_populates="campaign", cascade="all, delete-orphan")
 
 class ContentItem(Base):
     __tablename__ = "content_items"
@@ -77,3 +78,29 @@ class Approval(Base):
     reviewed_at = Column(DateTime(timezone=True), server_default=func.now())
 
     content_item = relationship("ContentItem", back_populates="approvals")
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(50), default="Running")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    campaign = relationship("Campaign", back_populates="agent_runs")
+    steps = relationship("AgentRunStep", back_populates="run", cascade="all, delete-orphan")
+
+class AgentRunStep(Base):
+    __tablename__ = "agent_run_steps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(Integer, ForeignKey("agent_runs.id", ondelete="CASCADE"), nullable=False)
+    node_name = Column(String(255), nullable=False)
+    status = Column(String(50), default="Completed")
+    inputs = Column(Text)
+    outputs = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    run = relationship("AgentRun", back_populates="steps")
+

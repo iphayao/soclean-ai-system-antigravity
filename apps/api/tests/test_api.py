@@ -173,3 +173,112 @@ def test_content_item_and_approval(client: TestClient):
     response = client.get(f"/content-items/{content_item_id}")
     assert response.status_code == 200
     assert response.json()["status"] == "Approved"
+
+
+def test_agent_workflow_trigger_and_logging(client: TestClient):
+    # 1. Setup Brand and Campaign context
+    brand_data = {
+        "name": "SoClean Test Brand",
+        "tone_of_voice": "Friendly",
+        "target_audience": "Families",
+        "core_values": ["Sustainability", "Efficacy"],
+        "brand_guidelines": "Explain the science simply. Highlighting plant-based ingredients."
+    }
+    brand_resp = client.post("/brands/", json=brand_data).json()
+    brand_id = brand_resp["id"]
+
+    campaign_data = {
+        "brand_id": brand_id,
+        "name": "Eco-friendly Tissue Launch",
+        "description": "Eco friendly organic bamboo tissue sheets.",
+        "objective": "Sales conversion",
+        "start_date": "2026-06-01",
+        "end_date": "2026-06-30",
+        "status": "Active"
+    }
+    campaign_resp = client.post("/campaigns/", json=campaign_data).json()
+    campaign_id = campaign_resp["id"]
+
+    # 2. Trigger content generation API
+    response = client.post(f"/campaigns/{campaign_id}/generate-content")
+    assert response.status_code == 201
+    
+    run_log = response.json()
+    assert run_log["status"] == "Completed"
+    assert run_log["campaign_id"] == campaign_id
+    
+    # 3. Check steps logging: Verify nodes executed
+    steps = run_log["steps"]
+    node_names = [step["node_name"] for step in steps]
+    
+    # Verify core workflow nodes are logged
+    assert "load_brand_memory" in node_names
+    assert "generate_customer_insights" in node_names
+    assert "generate_content" in node_names
+    assert "review_content" in node_names
+    assert "save_content" in node_names
+
+    # 4. Verify rewrite execution loop:
+    # - First generate_content run created a copy with banned "ปลอดภัยที่สุด"
+    # - First review_content run flagged the banned term and set review_passed = False
+    # - Second generate_content run revised the content to be safe
+    # - Second review_content passed, proceeding to save_content
+    # Count occurrences of generate_content step log
+    gen_content_steps = [s for s in steps if s["node_name"] == "generate_content"]
+    assert len(gen_content_steps) == 2, "Should execute generate_content twice (initial + rewrite)"
+
+    # Verify input of second generation contains review feedback log
+    second_input = gen_content_steps[1]["inputs"]
+    assert "review_feedback" in second_input
+    
+    # 5. Check ContentItems are created in the database and compliant
+    response = client.get(f"/content-items/?campaign_id={campaign_id}")
+    assert response.status_code == 200
+    items = response.json()
+    assert len(items) == 3 # TikTok, Facebook, LINE
+
+    platforms = [item["platform"] for item in items]
+    assert "TikTok" in platforms
+    assert "Facebook" in platforms
+    assert "LINE" in platforms
+
+    # Ensure none of the saved draft copies contain any banned claims (because rewrite cleaned them)
+    from app.agent.workflow import BANNED_WORDS
+    for item in items:
+        for banned in BANNED_WORDS:
+            assert banned not in item["body_content"], f"Banned word '{banned}' was found in saved content!"
+
+
+def test_agent_workflow_max_retries_termination():
+    """
+    Direct test of the LangGraph workflow's internal conditional routing 
+    to verify it respects max retries limit.
+    """
+    from app.agent import agent_graph
+    
+    # Set initial state with retry_count = 2 (max allowed is 2) and review_passed = False.
+    # This simulates a situation where content keeps failing review.
+    # The workflow should directly route to save_content and END instead of loops.
+    state = {
+        "campaign_id": 9999, # Fake campaign id
+        "brand_memory": {},
+        "customer_insights": "insights",
+        "content_strategy": "strategy",
+        "campaign_plan": "plan",
+        "content_drafts": [{"platform": "Facebook", "title": "Violating Post", "body_content": "ปลอดภัยที่สุด!"}],
+        "visual_briefs": [],
+        "review_passed": False,
+        "review_feedback": "Keeps failing review",
+        "retry_count": 2,
+        "run_id": None # No database log
+    }
+    
+    # Invoke the graph. Since retry_count >= 2, the conditional router will
+    # skip looping back and route straight to save_content node, which fails
+    # on db execution because campaign_id 9999 doesn't exist, OR we can test
+    # the should_continue conditional router helper directly.
+    from app.agent.workflow import should_continue
+    
+    # Test should_continue router
+    assert should_continue(state) == "save_content", "Should terminate routing to save_content when retry_count reaches 2"
+

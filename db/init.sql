@@ -7,6 +7,8 @@ DROP TABLE IF EXISTS content_items CASCADE;
 DROP TABLE IF EXISTS campaigns CASCADE;
 DROP TABLE IF EXISTS products CASCADE;
 DROP TABLE IF EXISTS brands CASCADE;
+DROP TABLE IF EXISTS agent_run_steps CASCADE;
+DROP TABLE IF EXISTS agent_runs CASCADE;
 
 -- Brands Table
 CREATE TABLE brands (
@@ -163,3 +165,24 @@ INSERT INTO approvals (content_item_id, status, reviewer_feedback, reviewed_by, 
     'Senior Content Lead',
     '2026-06-02 10:30:00+00'
 );
+
+-- Agent Runs Table
+CREATE TABLE agent_runs (
+    id SERIAL PRIMARY KEY,
+    campaign_id INTEGER REFERENCES campaigns(id) ON DELETE CASCADE,
+    status VARCHAR(50) DEFAULT 'Running', -- Running, Completed, Failed
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Agent Run Steps Table
+CREATE TABLE agent_run_steps (
+    id SERIAL PRIMARY KEY,
+    run_id INTEGER REFERENCES agent_runs(id) ON DELETE CASCADE,
+    node_name VARCHAR(255) NOT NULL,
+    status VARCHAR(50) DEFAULT 'Completed', -- Completed, Failed
+    inputs TEXT,
+    outputs TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+

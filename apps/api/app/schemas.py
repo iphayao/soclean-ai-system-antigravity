@@ -127,3 +127,31 @@ class Approval(ApprovalBase):
     reviewed_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# --- Agent Run Schemas ---
+class AgentRunStepBase(BaseModel):
+    node_name: str
+    status: str
+    inputs: Optional[str] = None
+    outputs: Optional[str] = None
+
+class AgentRunStep(AgentRunStepBase):
+    id: int
+    run_id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class AgentRunBase(BaseModel):
+    campaign_id: int
+    status: str
+
+class AgentRun(AgentRunBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+    steps: List[AgentRunStep] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
