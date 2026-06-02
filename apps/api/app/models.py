@@ -1,0 +1,79 @@
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Date, DateTime, func
+from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.postgresql import ARRAY
+from pgvector.sqlalchemy import Vector
+from .database import Base
+
+class Brand(Base):
+    __tablename__ = "brands"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(255), nullable=False)
+    tone_of_voice = Column(Text, nullable=False)
+    target_audience = Column(Text, nullable=False)
+    core_values = Column(ARRAY(String), nullable=False)
+    brand_guidelines = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    products = relationship("Product", back_populates="brand", cascade="all, delete-orphan")
+    campaigns = relationship("Campaign", back_populates="brand", cascade="all, delete-orphan")
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id = Column(Integer, primary_key=True, index=True)
+    brand_id = Column(Integer, ForeignKey("brands.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    key_benefits = Column(ARRAY(String), nullable=False)
+    target_demographics = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    brand = relationship("Brand", back_populates="products")
+
+class Campaign(Base):
+    __tablename__ = "campaigns"
+
+    id = Column(Integer, primary_key=True, index=True)
+    brand_id = Column(Integer, ForeignKey("brands.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    objective = Column(Text, nullable=False)
+    start_date = Column(Date)
+    end_date = Column(Date)
+    status = Column(String(50), default="Draft")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    brand = relationship("Brand", back_populates="campaigns")
+    content_items = relationship("ContentItem", back_populates="campaign", cascade="all, delete-orphan")
+
+class ContentItem(Base):
+    __tablename__ = "content_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(255), nullable=False)
+    body_content = Column(Text, nullable=False)
+    platform = Column(String(50), nullable=False)
+    status = Column(String(50), default="Draft")
+    embedding = Column(Vector(1536))
+    generated_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    campaign = relationship("Campaign", back_populates="content_items")
+    approvals = relationship("Approval", back_populates="content_item", cascade="all, delete-orphan")
+
+class Approval(Base):
+    __tablename__ = "approvals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    content_item_id = Column(Integer, ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(50), nullable=False)
+    reviewer_feedback = Column(Text)
+    reviewed_by = Column(String(255), default="System Admin")
+    reviewed_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    content_item = relationship("ContentItem", back_populates="approvals")
