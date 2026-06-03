@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import date, datetime
 
 # --- Brand Schemas ---
@@ -183,5 +183,32 @@ class AgentRun(AgentRunBase):
     llm_logs: List[LLMUsageLog] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AnalyticsMetricBase(BaseModel):
+    content_id: int
+    platform: str
+    views: Optional[int] = 0
+    likes: Optional[int] = 0
+    comments: Optional[int] = 0
+    shares: Optional[int] = 0
+    clicks: Optional[int] = 0
+    add_to_cart: Optional[int] = 0
+    orders: Optional[int] = 0
+    revenue: Optional[float] = 0.0
+    spend: Optional[float] = 0.0
+    roas: Optional[float] = 0.0
+    metric_date: date
+    raw_data: Optional[Dict[str, Any]] = None
+
+class AnalyticsMetricCreate(AnalyticsMetricBase):
+    pass
+
+class AnalyticsMetric(AnalyticsMetricBase):
+    id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 

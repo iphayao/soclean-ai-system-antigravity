@@ -91,6 +91,27 @@ export default function ContentDetail({ params }: { params: { id: string } }) {
     loadData();
   }, [contentItemId]);
 
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExportN8n() {
+    setExporting(true);
+    setSaveMessage('');
+    try {
+      const res = await fetchAPI(`content/${contentItemId}/export`, {
+        method: 'POST'
+      });
+      if (res && res.status === 'success') {
+        setSaveMessage('✨ Content exported to n8n successfully! Status set to Exported.');
+        await loadData();
+      }
+    } catch (err: any) {
+      console.error(err);
+      setSaveMessage(`❌ Export failed: ${err.message || err}`);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleSaveChanges(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -174,8 +195,12 @@ export default function ContentDetail({ params }: { params: { id: string } }) {
             }}>{contentItem.platform}</span>
             <span className={`badge ${
               contentItem.status === 'Approved' ? 'badge-success' : 
+              contentItem.status === 'Exported' ? 'badge-success' :
               contentItem.status === 'Pending Approval' ? 'badge-pending' : 'badge-error'
-            }`}>
+            }`} style={{
+              background: contentItem.status === 'Exported' ? 'hsla(190, 90%, 45%, 0.15)' : undefined,
+              color: contentItem.status === 'Exported' ? 'var(--color-secondary)' : undefined
+            }}>
               {contentItem.status}
             </span>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -186,9 +211,27 @@ export default function ContentDetail({ params }: { params: { id: string } }) {
             Content Details & Edit
           </h1>
         </div>
-        <Link href={`/campaigns/${contentItem.campaign_id}`} className="btn-secondary">
-          ← Back to Campaign
-        </Link>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          {(contentItem.status === 'Approved' || contentItem.status === 'Exported') && (
+            <button
+              onClick={handleExportN8n}
+              disabled={exporting}
+              className="btn-primary"
+              style={{
+                background: contentItem.status === 'Exported' ? 'hsla(190, 90%, 45%, 0.2)' : undefined,
+                border: contentItem.status === 'Exported' ? '1px solid var(--color-secondary)' : undefined,
+                color: contentItem.status === 'Exported' ? 'var(--color-secondary)' : '#fff',
+                padding: '8px 16px',
+                fontSize: '0.9rem'
+              }}
+            >
+              {exporting ? 'Exporting...' : contentItem.status === 'Exported' ? '🔁 Re-export to n8n' : '📤 Export to n8n'}
+            </button>
+          )}
+          <Link href={`/campaigns/${contentItem.campaign_id}`} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.9rem' }}>
+            ← Back to Campaign
+          </Link>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '32px' }}>

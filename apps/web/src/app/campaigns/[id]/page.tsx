@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchAPI } from '../../../utils/api';
-import { Campaign, ContentItem, AgentRun } from '../../../types';
+import { Campaign, ContentItem, AgentRun, CampaignAnalytics } from '../../../types';
 
 export default function CampaignDetail({ params }: { params: { id: string } }) {
   const campaignId = parseInt(params.id);
@@ -11,6 +11,7 @@ export default function CampaignDetail({ params }: { params: { id: string } }) {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [contentItems, setContentItems] = useState<ContentItem[]>([]);
   const [agentRuns, setAgentRuns] = useState<AgentRun[]>([]);
+  const [analytics, setAnalytics] = useState<CampaignAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   
   // Content generation states
@@ -30,6 +31,14 @@ export default function CampaignDetail({ params }: { params: { id: string } }) {
       // Fetch campaign runs
       const runs: AgentRun[] = await fetchAPI('agent-runs/');
       setAgentRuns((runs || []).filter(run => run.campaign_id === campaignId));
+
+      // Fetch campaign analytics
+      try {
+        const analyticsData = await fetchAPI(`analytics/campaigns/${campaignId}`);
+        setAnalytics(analyticsData);
+      } catch (err) {
+        console.error('Failed to load campaign analytics:', err);
+      }
     } catch (err: any) {
       console.error(err);
       setErrorMsg(err.message || 'Failed to load campaign data.');
@@ -216,6 +225,111 @@ export default function CampaignDetail({ params }: { params: { id: string } }) {
             </div>
           )}
         </div>
+
+        {/* Campaign Performance Analytics */}
+        {analytics && analytics.metrics.length > 0 && (
+          <div className="glass-card" style={{ marginTop: '32px' }}>
+            <h2 style={{ fontSize: '1.5rem', marginBottom: '8px', fontFamily: 'var(--font-display)' }} className="text-gradient-ai">
+              📊 Campaign Performance Analytics
+            </h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
+              Aggregated metrics and date-by-date performance from imported tracking sheets.
+            </p>
+
+            {/* Aggregates Cards Grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+              gap: '16px',
+              marginBottom: '32px'
+            }}>
+              <div style={{ background: 'hsla(230, 25%, 8%, 0.3)', border: '1px solid var(--border-color)', padding: '12px', borderRadius: '8px' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Views</span>
+                <strong style={{ fontSize: '1.25rem' }}>{analytics.aggregates.views.toLocaleString()}</strong>
+              </div>
+              <div style={{ background: 'hsla(230, 25%, 8%, 0.3)', border: '1px solid var(--border-color)', padding: '12px', borderRadius: '8px' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Clicks</span>
+                <strong style={{ fontSize: '1.25rem' }}>{analytics.aggregates.clicks.toLocaleString()}</strong>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginTop: '2px' }}>
+                  CTR: {analytics.aggregates.views > 0 ? ((analytics.aggregates.clicks / analytics.aggregates.views) * 100).toFixed(2) : '0.00'}%
+                </span>
+              </div>
+              <div style={{ background: 'hsla(230, 25%, 8%, 0.3)', border: '1px solid var(--border-color)', padding: '12px', borderRadius: '8px' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Spend</span>
+                <strong style={{ fontSize: '1.25rem' }}>${analytics.aggregates.spend.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              </div>
+              <div style={{ background: 'hsla(230, 25%, 8%, 0.3)', border: '1px solid var(--border-color)', padding: '12px', borderRadius: '8px' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Revenue</span>
+                <strong style={{ fontSize: '1.25rem' }}>${analytics.aggregates.revenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              </div>
+              <div style={{ background: 'hsla(230, 25%, 8%, 0.3)', border: '1px solid var(--border-color)', padding: '12px', borderRadius: '8px' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>ROAS</span>
+                <strong style={{ fontSize: '1.25rem', color: analytics.aggregates.roas >= 1.0 ? 'var(--color-primary)' : 'hsl(0, 85%, 60%)' }}>
+                  {analytics.aggregates.roas.toFixed(2)}x
+                </strong>
+              </div>
+            </div>
+
+            {/* Metrics Ledger Table */}
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <th style={{ padding: '8px 12px' }}>Content</th>
+                    <th style={{ padding: '8px 12px' }}>Platform</th>
+                    <th style={{ padding: '8px 12px' }}>Views</th>
+                    <th style={{ padding: '8px 12px' }}>Clicks</th>
+                    <th style={{ padding: '8px 12px' }}>Orders</th>
+                    <th style={{ padding: '8px 12px' }}>Spend</th>
+                    <th style={{ padding: '8px 12px' }}>ROAS</th>
+                    <th style={{ padding: '8px 12px' }}>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.metrics.map((m) => (
+                    <tr key={m.id} style={{ borderBottom: '1px solid hsla(230, 25%, 20%, 0.3)' }}>
+                      <td style={{ padding: '12px', fontWeight: 500 }}>
+                        <Link href={`/content/${m.content_id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none' }}>
+                          {m.content_title}
+                        </Link>
+                      </td>
+                      <td style={{ padding: '12px' }}>
+                        <span style={{
+                          padding: '2px 8px',
+                          background: 'hsla(230, 20%, 20%, 0.5)',
+                          borderRadius: '4px',
+                          fontSize: '0.75rem'
+                        }}>{m.platform}</span>
+                      </td>
+                      <td style={{ padding: '12px' }}>{m.views.toLocaleString()}</td>
+                      <td style={{ padding: '12px' }}>{m.clicks.toLocaleString()}</td>
+                      <td style={{ padding: '12px' }}>{m.orders.toLocaleString()}</td>
+                      <td style={{ padding: '12px' }}>${m.spend.toFixed(2)}</td>
+                      <td style={{ padding: '12px', fontWeight: 'bold', color: m.roas >= 1.0 ? 'var(--color-primary)' : 'inherit' }}>
+                        {m.roas.toFixed(2)}x
+                      </td>
+                      <td style={{ padding: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{m.metric_date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {analytics && analytics.metrics.length === 0 && (
+          <div className="glass-card" style={{ marginTop: '32px' }}>
+            <h2 style={{ fontSize: '1.5rem', marginBottom: '8px', fontFamily: 'var(--font-display)' }} className="text-gradient-ai">
+              📊 Campaign Performance Analytics
+            </h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '16px' }}>
+              No performance metrics have been uploaded for this campaign yet.
+            </p>
+            <Link href="/performance" className="btn-secondary" style={{ display: 'inline-block', fontSize: '0.85rem' }}>
+              📈 Upload Performance CSV
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Right panel: Meta and runs */}

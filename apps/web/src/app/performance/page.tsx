@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PerformanceMetric } from '../../types';
+import { getApiBaseUrl } from '../../utils/api';
 
 const INITIAL_METRICS: PerformanceMetric[] = [
   { id: 1, campaign_id: 1, platform: 'TikTok', views: 24500, clicks: 1820, conversions: 124, spend: 350.00, date: '2026-06-01' },
@@ -17,6 +18,7 @@ export default function Performance() {
   const [selectedPlatform, setSelectedPlatform] = useState('All');
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
+  const [uploading, setUploading] = useState(false);
 
   // Load from local storage or fall back to initial metrics
   useEffect(() => {
@@ -38,7 +40,7 @@ export default function Performance() {
     localStorage.setItem('soclean_performance_metrics', JSON.stringify(newMetrics));
   }
 
-  // Parse CSV helper
+  // Parse CSV helper for client-side syncing
   function parseCSV(text: string) {
     const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
     if (lines.length < 2) {
@@ -48,7 +50,7 @@ export default function Performance() {
     const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
     
     // Check required columns
-    const required = ['campaign_id', 'platform', 'views', 'clicks', 'conversions', 'spend', 'date'];
+    const required = ['campaign_id', 'platform', 'views', 'clicks', 'spend'];
     const missing = required.filter(col => !headers.includes(col));
     if (missing.length > 0) {
       throw new Error(`Missing columns: ${missing.join(', ')}`);
@@ -72,10 +74,19 @@ export default function Performance() {
       const campaign_id = parseInt(row.campaign_id);
       const views = parseInt(row.views);
       const clicks = parseInt(row.clicks);
-      const conversions = parseInt(row.conversions);
       const spend = parseFloat(row.spend);
 
-      if (isNaN(campaign_id) || isNaN(views) || isNaN(clicks) || isNaN(conversions) || isNaN(spend)) {
+      // Support conversions if present in CSV, else orders/add_to_cart
+      let conversions = 0;
+      if (row.conversions) {
+        conversions = parseInt(row.conversions);
+      } else if (row.orders) {
+        conversions = parseInt(row.orders);
+      } else if (row.revenue) {
+        conversions = Math.ceil(parseFloat(row.revenue) / 50.0); // estimate conversions
+      }
+
+      if (isNaN(campaign_id) || isNaN(views) || isNaN(clicks) || isNaN(spend)) {
         throw new Error(`Invalid numeric data on row ${i + 1}.`);
       }
 
@@ -94,41 +105,75 @@ export default function Performance() {
     return parsed;
   }
 
-  // Handle CSV Import Submit
-  function handleImport(e: React.FormEvent) {
-    e.preventDefault();
+  // Upload CSV Helper
+  async function uploadCSV(csvContent: string | Blob, fileName: string = 'import.csv') {
+    setUploading(true);
     setImportError('');
     setImportMessage('');
-
+    
     try {
-      const parsed = parseCSV(csvText);
-      const updated = [...parsed, ...metrics];
-      saveMetrics(updated);
-      setImportMessage(`✨ Successfully imported ${parsed.length} performance metric rows!`);
+      const blob = typeof csvContent === 'string' 
+        ? new Blob([csvContent], { type: 'text/csv' }) 
+        : csvContent;
+        
+      const formData = new FormData();
+      formData.append('file', blob, fileName);
+      
+      const baseUrl = getApiBaseUrl();
+      const url = baseUrl ? `${baseUrl}/analytics/import-csv` : `/api/analytics/import-csv`;
+      
+      const response = await fetch(url, {
+        method: 'POST',
+        body: formData
+      });
+      
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || 'CSV upload failed');
+      }
+      
+      setImportMessage(`✨ ${data.message}`);
       setCsvText('');
     } catch (err: any) {
-      setImportError(err.message || 'Failed to parse CSV input.');
+      console.error(err);
+      setImportError(err.message || 'Error occurred during CSV upload');
+      throw err;
+    } finally {
+      setUploading(false);
     }
   }
 
+  // Handle CSV Import Submit
+  async function handleImport(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await uploadCSV(csvText, 'pasted_metrics.csv');
+      try {
+        const parsed = parseCSV(csvText);
+        const updated = [...parsed, ...metrics];
+        saveMetrics(updated);
+      } catch (err) {
+        // ignore client-side parsing error if DB update succeeded
+      }
+    } catch (err) {}
+  }
+
   // Handle File upload
-  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const text = event.target?.result as string;
-      setImportError('');
-      setImportMessage('');
       try {
-        const parsed = parseCSV(text);
-        const updated = [...parsed, ...metrics];
-        saveMetrics(updated);
-        setImportMessage(`✨ Successfully imported ${parsed.length} rows from file!`);
-      } catch (err: any) {
-        setImportError(`File error: ${err.message}`);
-      }
+        await uploadCSV(file, file.name);
+        try {
+          const parsed = parseCSV(text);
+          const updated = [...parsed, ...metrics];
+          saveMetrics(updated);
+        } catch (err) {}
+      } catch (err) {}
     };
     reader.readAsText(file);
   }

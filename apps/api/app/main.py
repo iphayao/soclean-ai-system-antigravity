@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .routers import brands, products, campaigns, content_items, approvals, agent_runs, jobs
+from .routers import brands, products, campaigns, content_items, approvals, agent_runs, jobs, content, analytics
 from .database import engine, Base
 
 # Automatically create tables if they don't exist (fallback to SQL schema initialization)
@@ -30,6 +30,8 @@ app.include_router(content_items.router)
 app.include_router(approvals.router)
 app.include_router(agent_runs.router)
 app.include_router(jobs.router)
+app.include_router(content.router)
+app.include_router(analytics.router)
 
 @app.get("/health", tags=["health"])
 def health_check():

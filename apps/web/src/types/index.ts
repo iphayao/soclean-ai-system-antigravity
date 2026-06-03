@@ -94,3 +94,38 @@ export interface PerformanceMetric {
   spend: number;
   date: string;
 }
+
+export interface CampaignAnalyticsMetric {
+  id: number;
+  content_id: number;
+  content_title: string;
+  platform: string;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  clicks: number;
+  add_to_cart: number;
+  orders: number;
+  revenue: number;
+  spend: number;
+  roas: number;
+  metric_date: string;
+}
+
+export interface CampaignAnalyticsAggregates {
+  views: number;
+  clicks: number;
+  spend: number;
+  revenue: number;
+  orders: number;
+  roas: number;
+}
+
+export interface CampaignAnalytics {
+  campaign_id: number;
+  campaign_name: string;
+  aggregates: CampaignAnalyticsAggregates;
+  metrics: CampaignAnalyticsMetric[];
+}
+
