@@ -5,6 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.database import Base, get_db
 from app.main import app
 from app.config import settings
+from app.worker import celery_app
+
+# Enable eager execution for Celery tasks in testing environment
+celery_app.conf.update(task_always_eager=True)
 
 # Use the environment DATABASE_URL
 engine = create_engine(settings.DATABASE_URL)

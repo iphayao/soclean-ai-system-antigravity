@@ -175,7 +175,12 @@ def test_content_item_and_approval(client: TestClient):
     assert response.json()["status"] == "Approved"
 
 
-def test_agent_workflow_trigger_and_logging(client: TestClient):
+def test_agent_workflow_trigger_and_logging(client: TestClient, db_session):
+    from unittest.mock import patch, MagicMock
+    # Prevent db_session.close() from actually closing the test connection
+    original_close = db_session.close
+    db_session.close = MagicMock()
+
     # 1. Setup Brand and Campaign context
     brand_data = {
         "name": "SoClean Test Brand",
@@ -200,12 +205,29 @@ def test_agent_workflow_trigger_and_logging(client: TestClient):
     campaign_id = campaign_resp["id"]
 
     # 2. Trigger content generation API
-    response = client.post(f"/campaigns/{campaign_id}/generate-content")
-    assert response.status_code == 201
+    with patch("app.worker.SessionLocal", return_value=db_session):
+        response = client.post(f"/campaigns/{campaign_id}/generate-content")
+        assert response.status_code == 201
+        
+        res_json = response.json()
+        assert "job_id" in res_json
+        assert res_json["status"] == "queued"
+        
+        # Verify the job is completed in Redis (since task_always_eager is True)
+        job_response = client.get(f"/jobs/{res_json['job_id']}")
+        assert job_response.status_code == 200
+        assert job_response.json()["status"] == "completed"
+        
+    # Restore original close
+    db_session.close = original_close
     
-    run_log = response.json()
-    assert run_log["status"] == "Completed"
-    assert run_log["campaign_id"] == campaign_id
+    # Query GET /agent-runs/ to find the run logs
+    runs_response = client.get("/agent-runs/")
+    assert runs_response.status_code == 200
+    runs = runs_response.json()
+    campaign_runs = [r for r in runs if r["campaign_id"] == campaign_id]
+    assert len(campaign_runs) == 1
+    run_log = campaign_runs[0]
     
     # 3. Check steps logging: Verify nodes executed
     steps = run_log["steps"]

@@ -63,50 +63,37 @@ def delete_campaign(campaign_id: int, db: Session = Depends(get_db)):
     db.commit()
     return None
 
-@router.post("/{campaign_id}/generate-content", response_model=schemas.AgentRun, status_code=status.HTTP_201_CREATED)
+@router.post("/{campaign_id}/generate-content", status_code=status.HTTP_201_CREATED)
 def generate_campaign_content(campaign_id: int, db: Session = Depends(get_db)):
     # 1. Confirm campaign exists
     db_campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
     if db_campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
     
-    # 2. Initialize AgentRun database record
-    db_run = models.AgentRun(campaign_id=campaign_id, status="Running")
-    db.add(db_run)
-    db.commit()
-    db.refresh(db_run)
+    # 2. Generate unique job_id
+    import uuid
+    import redis
+    import json
+    from ..config import settings
+    from ..worker import generate_content_task
     
-    # 3. Import agent graph and run workflow
-    from ..agent import agent_graph
+    job_id = str(uuid.uuid4())
+    job_key = f"job:{job_id}"
     
-    initial_state = {
-        "campaign_id": campaign_id,
-        "brand_memory": {},
-        "customer_insights": "",
-        "content_strategy": "",
-        "campaign_plan": "",
-        "content_drafts": [],
-        "visual_briefs": [],
-        "review_passed": False,
-        "review_feedback": "",
-        "retry_count": 0,
-        "run_id": db_run.id
+    # 3. Store initial status in Redis
+    redis_client = redis.from_url(settings.REDIS_URL)
+    redis_client.set(job_key, json.dumps({
+        "status": "queued",
+        "campaign_id": campaign_id
+    }))
+    
+    # 4. Dispatch Celery task
+    generate_content_task.delay(campaign_id, job_id)
+    
+    # 5. Return job details immediately
+    return {
+        "job_id": job_id,
+        "status": "queued"
     }
-    
-    try:
-        # Run LangGraph workflow synchronously with db context configuration
-        config = {"configurable": {"db": db}}
-        final_state = agent_graph.invoke(initial_state, config=config)
-        
-        # Update run status
-        db_run.status = "Completed"
-        db.commit()
-        db.refresh(db_run)
-    except Exception as e:
-        db_run.status = "Failed"
-        db.commit()
-        db.refresh(db_run)
-        raise HTTPException(status_code=500, detail=f"Agent workflow execution failed: {str(e)}")
-        
-    return db_run
+
 

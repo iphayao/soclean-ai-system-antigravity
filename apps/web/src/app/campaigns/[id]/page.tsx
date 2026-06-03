@@ -44,23 +44,48 @@ export default function CampaignDetail({ params }: { params: { id: string } }) {
 
   async function handleGenerate() {
     setGenerating(true);
-    setGenMessage('⚡ Invoking LangGraph AI Content Generation workflow... Please wait.');
+    setGenMessage('⚡ Initializing background content generation task... Please wait.');
     setErrorMsg('');
 
     try {
-      const res = await fetchAPI(`campaigns/${campaignId}/generate-content`, {
+      const initRes = await fetchAPI(`campaigns/${campaignId}/generate-content`, {
         method: 'POST',
       });
-      if (res && res.status === 'Completed') {
-        setGenMessage('✨ Agent workflow executed successfully! Re-routing drafts created.');
-        await loadCampaignData();
-      } else {
-        setErrorMsg('Agent workflow failed or returned incomplete status.');
+      
+      if (!initRes || !initRes.job_id) {
+        throw new Error('Failed to retrieve a valid job ID from queue.');
       }
+      
+      const jobId = initRes.job_id;
+      setGenMessage(`⚡ Job queued. Starting status polling...`);
+      
+      // Start polling status
+      const pollInterval = setInterval(async () => {
+        try {
+          const statusRes = await fetchAPI(`jobs/${jobId}`);
+          if (statusRes.status === 'queued') {
+            setGenMessage('⚡ Content generation task is queued in the background...');
+          } else if (statusRes.status === 'running') {
+            setGenMessage('🤖 AI agents are running: planning campaign, copywriting, and auditing compliance rules...');
+          } else if (statusRes.status === 'completed') {
+            clearInterval(pollInterval);
+            setGenMessage('✨ Agent workflow executed successfully! Re-routing drafts created.');
+            setGenerating(false);
+            await loadCampaignData();
+          } else if (statusRes.status === 'failed') {
+            clearInterval(pollInterval);
+            setErrorMsg(`Generation failed: ${statusRes.error || 'Unknown error occurred in worker.'}`);
+            setGenMessage('');
+            setGenerating(false);
+          }
+        } catch (pollErr: any) {
+          console.error('Polling error:', pollErr);
+        }
+      }, 1500);
+      
     } catch (err: any) {
       console.error(err);
-      setErrorMsg(err.message || 'Error occurred while running AI workflow.');
-    } finally {
+      setErrorMsg(err.message || 'Error occurred while starting AI workflow.');
       setGenerating(false);
     }
   }
