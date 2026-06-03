@@ -48,8 +48,8 @@ export default function RootLayout({
             </div>
 
             {/* Nav Menu */}
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexGrow: 1 }}>
-              <Link href="/" className="nav-link">
+            <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexGrow: 1, overflowY: 'auto' }}>
+              <Link href="/dashboard" className="nav-link">
                 <span className="icon">📊</span> Dashboard
               </Link>
               <Link href="/brand-memory" className="nav-link">
@@ -61,8 +61,20 @@ export default function RootLayout({
               <Link href="/campaigns" className="nav-link">
                 <span className="icon">📢</span> Campaigns
               </Link>
+              <Link href="/content-calendar" className="nav-link">
+                <span className="icon">📅</span> Content Calendar
+              </Link>
               <Link href="/content-review" className="nav-link">
                 <span className="icon">📝</span> Content Review
+              </Link>
+              <Link href="/agent-runs" className="nav-link">
+                <span className="icon">🤖</span> Agent Runs
+              </Link>
+              <Link href="/performance" className="nav-link">
+                <span className="icon">📈</span> Performance
+              </Link>
+              <Link href="/settings" className="nav-link">
+                <span className="icon">⚙️</span> Settings
               </Link>
             </nav>
 

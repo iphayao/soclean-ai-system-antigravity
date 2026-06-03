@@ -1,15 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-interface Product {
-  id: number;
-  brand_id: number;
-  name: string;
-  description: string;
-  key_benefits: string[];
-  target_demographics: string;
-}
+import { fetchAPI } from '../../utils/api';
+import { Product } from '../../types';
 
 export default function Products() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -27,18 +20,13 @@ export default function Products() {
   useEffect(() => {
     async function loadData() {
       try {
-        const brandRes = await fetch('/api/brands/');
-        if (brandRes.ok) {
-          const list = await brandRes.json();
-          if (list.length > 0) {
-            setBrandId(list[0].id);
-          }
+        const brandList = await fetchAPI('brands/');
+        if (brandList && brandList.length > 0) {
+          setBrandId(brandList[0].id);
         }
 
-        const productRes = await fetch('/api/products/');
-        if (productRes.ok) {
-          setProducts(await productRes.json());
-        }
+        const productList = await fetchAPI('products/');
+        setProducts(productList || []);
       } catch (err) {
         console.error('Failed to load products:', err);
       } finally {
@@ -57,9 +45,8 @@ export default function Products() {
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/products/', {
+      const newProduct = await fetchAPI('products/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brand_id: brandId,
           name,
@@ -69,8 +56,7 @@ export default function Products() {
         })
       });
 
-      if (res.ok) {
-        const newProduct = await res.json();
+      if (newProduct) {
         setProducts([newProduct, ...products]);
         // Reset states
         setName('');
@@ -78,13 +64,10 @@ export default function Products() {
         setKeyBenefits('');
         setTargetDemographics('');
         setShowModal(false);
-      } else {
-        const errorData = await res.json();
-        setErrorMsg(errorData.detail || 'Failed to save product.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setErrorMsg('Connection error. Could not contact API.');
+      setErrorMsg(err.message || 'Failed to save product.');
     }
   }
 

@@ -1,17 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-interface Campaign {
-  id: number;
-  brand_id: number;
-  name: string;
-  description: string;
-  objective: string;
-  start_date: string;
-  end_date: string;
-  status: string;
-}
+import Link from 'next/link';
+import { fetchAPI } from '../../utils/api';
+import { Campaign } from '../../types';
 
 export default function Campaigns() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -30,18 +22,13 @@ export default function Campaigns() {
   useEffect(() => {
     async function loadData() {
       try {
-        const brandRes = await fetch('/api/brands/');
-        if (brandRes.ok) {
-          const list = await brandRes.json();
-          if (list.length > 0) {
-            setBrandId(list[0].id);
-          }
+        const brandList = await fetchAPI('brands/');
+        if (brandList && brandList.length > 0) {
+          setBrandId(brandList[0].id);
         }
 
-        const campaignRes = await fetch('/api/campaigns/');
-        if (campaignRes.ok) {
-          setCampaigns(await campaignRes.json());
-        }
+        const campaignList = await fetchAPI('campaigns/');
+        setCampaigns(campaignList || []);
       } catch (err) {
         console.error('Failed to load campaigns:', err);
       } finally {
@@ -60,9 +47,8 @@ export default function Campaigns() {
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/campaigns/', {
+      const newCampaign = await fetchAPI('campaigns/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brand_id: brandId,
           name,
@@ -74,8 +60,7 @@ export default function Campaigns() {
         })
       });
 
-      if (res.ok) {
-        const newCampaign = await res.json();
+      if (newCampaign) {
         setCampaigns([newCampaign, ...campaigns]);
         setName('');
         setDescription('');
@@ -83,13 +68,10 @@ export default function Campaigns() {
         setStartDate('');
         setEndDate('');
         setStatus('Draft');
-      } else {
-        const errorData = await res.json();
-        setErrorMsg(errorData.detail || 'Could not save campaign.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setErrorMsg('Network error occurred.');
+      setErrorMsg(err.message || 'Network error occurred.');
     }
   }
 
@@ -118,7 +100,11 @@ export default function Campaigns() {
             {campaigns.map((c) => (
               <div key={c.id} className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <h3 style={{ fontSize: '1.2rem' }}>{c.name}</h3>
+                  <h3 style={{ fontSize: '1.2rem' }}>
+                    <Link href={`/campaigns/${c.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none' }}>
+                      {c.name}
+                    </Link>
+                  </h3>
                   <span className={`badge ${
                     c.status === 'Active' ? 'badge-success' : 
                     c.status === 'Draft' ? 'badge-pending' : 'badge-error'
@@ -127,11 +113,11 @@ export default function Campaigns() {
                 
                 <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{c.description}</p>
                 
-                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '12px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '12px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   <span>Objective: <strong style={{ color: 'var(--text-secondary)' }}>{c.objective}</strong></span>
-                  {c.start_date && (
-                    <span>Timeline: {new Date(c.start_date).toLocaleDateString()} - {c.end_date ? new Date(c.end_date).toLocaleDateString() : 'Ongoing'}</span>
-                  )}
+                  <Link href={`/campaigns/${c.id}`} style={{ color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 'bold' }}>
+                    Manage Campaign →
+                  </Link>
                 </div>
               </div>
             ))}

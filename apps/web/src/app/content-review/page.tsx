@@ -1,16 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-interface ContentItem {
-  id: number;
-  campaign_id: number;
-  title: string;
-  body_content: string;
-  platform: string;
-  status: string;
-  generated_at: string;
-}
+import { fetchAPI } from '../../utils/api';
+import { ContentItem } from '../../types';
 
 export default function ContentReview() {
   const [items, setItems] = useState<ContentItem[]>([]);
@@ -29,9 +21,8 @@ export default function ContentReview() {
   async function loadContentItems() {
     setLoading(true);
     try {
-      const res = await fetch('/api/content-items/');
-      if (res.ok) {
-        const list = await res.json();
+      const list = await fetchAPI('content-items/');
+      if (list) {
         setItems(list);
         
         // Find default active item matching current filter
@@ -60,9 +51,8 @@ export default function ContentReview() {
     setSubmitting(true);
 
     try {
-      const res = await fetch('/api/approvals/', {
+      const res = await fetchAPI('approvals/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           content_item_id: activeItem.id,
           status,
@@ -71,7 +61,7 @@ export default function ContentReview() {
         })
       });
 
-      if (res.ok) {
+      if (res) {
         // Clear forms and reload items
         setFeedback('');
         await loadContentItems();

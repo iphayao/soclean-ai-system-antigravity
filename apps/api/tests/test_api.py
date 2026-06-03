@@ -396,4 +396,49 @@ def test_deterministic_claim_rules():
     assert score_weak == 90  # 100 - 10
 
 
+def test_agent_runs_api(client: TestClient, db_session):
+    from app.models import Brand, Campaign, AgentRun, AgentRunStep
+    # Create brand first
+    brand = Brand(name="Run Brand", tone_of_voice="Normal", target_audience="Normal", core_values=[])
+    db_session.add(brand)
+    db_session.commit()
+    db_session.refresh(brand)
+    
+    # Create campaign
+    campaign = Campaign(brand_id=brand.id, name="Run Campaign", description="Desc", objective="Obj", status="Active")
+    db_session.add(campaign)
+    db_session.commit()
+    db_session.refresh(campaign)
+    
+    # Create Agent Run
+    run = AgentRun(campaign_id=campaign.id, status="Completed")
+    db_session.add(run)
+    db_session.commit()
+    db_session.refresh(run)
+    
+    # Create step
+    step = AgentRunStep(run_id=run.id, node_name="load_brand_memory", status="Completed", inputs="{}", outputs="{}")
+    db_session.add(step)
+    db_session.commit()
+    
+    # Test GET /agent-runs/
+    response = client.get("/agent-runs/")
+    assert response.status_code == 200
+    runs_data = response.json()
+    assert len(runs_data) >= 1
+    # Find our specific run
+    target_run = next((r for r in runs_data if r["id"] == run.id), None)
+    assert target_run is not None
+    assert target_run["status"] == "Completed"
+    
+    # Test GET /agent-runs/{id}
+    response = client.get(f"/agent-runs/{run.id}")
+    assert response.status_code == 200
+    fetched_run = response.json()
+    assert fetched_run["id"] == run.id
+    assert len(fetched_run["steps"]) == 1
+    assert fetched_run["steps"][0]["node_name"] == "load_brand_memory"
+
+
+
 

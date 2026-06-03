@@ -1,15 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
-interface Brand {
-  id: number;
-  name: string;
-  tone_of_voice: string;
-  target_audience: string;
-  core_values: string[];
-  brand_guidelines: string;
-}
+import { fetchAPI } from '../../utils/api';
+import { Brand } from '../../types';
 
 export default function BrandMemory() {
   const [brand, setBrand] = useState<Brand | null>(null);
@@ -27,18 +20,15 @@ export default function BrandMemory() {
   useEffect(() => {
     async function loadBrand() {
       try {
-        const res = await fetch('/api/brands/');
-        if (res.ok) {
-          const list = await res.json();
-          if (list.length > 0) {
-            const b = list[0];
-            setBrand(b);
-            setName(b.name);
-            setToneOfVoice(b.tone_of_voice);
-            setTargetAudience(b.target_audience);
-            setCoreValues(b.core_values.join(', '));
-            setGuidelines(b.brand_guidelines || '');
-          }
+        const list = await fetchAPI('brands/');
+        if (list && list.length > 0) {
+          const b = list[0];
+          setBrand(b);
+          setName(b.name);
+          setToneOfVoice(b.tone_of_voice);
+          setTargetAudience(b.target_audience);
+          setCoreValues((b.core_values || []).join(', '));
+          setGuidelines(b.brand_guidelines || '');
         }
       } catch (err) {
         console.error('Failed to load brand memory:', err);
@@ -56,9 +46,8 @@ export default function BrandMemory() {
     setSaving(true);
     setMessage('');
     try {
-      const res = await fetch(`/api/brands/${brand.id}`, {
+      const updated = await fetchAPI(`brands/${brand.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
           tone_of_voice: toneOfVoice,
@@ -68,14 +57,15 @@ export default function BrandMemory() {
         })
       });
 
-      if (res.ok) {
+      if (updated) {
+        setBrand(updated);
         setMessage('✨ Brand memory updated successfully!');
       } else {
         setMessage('❌ Error: Failed to save changes.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setMessage('❌ Connection failure: Could not reach API backend.');
+      setMessage(`❌ Connection failure: ${err.message || 'Could not reach API backend.'}`);
     } finally {
       setSaving(false);
     }
