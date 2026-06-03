@@ -320,3 +320,80 @@ def test_llm_service_mock_generation(db_session):
     assert "อุ่นใจได้ทุกการใช้งาน" in facebook_item_1["body"]
 
 
+def test_deterministic_claim_rules():
+    """
+    Verify claim risk detection, replacement suggestions, and scoring deductions
+    within the claim_rules engine.
+    """
+    from app.rules.claim_rules import (
+        detect_claim_risks,
+        suggest_replacements,
+        calculate_review_score,
+        map_score_to_status
+    )
+
+    # 1. Test claim detection
+    text_with_medical = "ทิชชู SoClean ฆ่าเชื้อโรค ได้เป็นอย่างดี ด้วยสูตร Medical Grade"
+    detected_medical = detect_claim_risks(text_with_medical)
+    assert "ฆ่าเชื้อโรค" in detected_medical
+    assert "medical grade" in detected_medical
+    
+    text_with_absolute = "กระดาษทิชชูสูตรอ่อนโยน ไม่ก่อภูมิแพ้ และ ปลอดภัยที่สุด ในตลาด!"
+    detected_absolute = detect_claim_risks(text_with_absolute)
+    assert "ไม่ก่อภูมิแพ้" in detected_absolute
+    assert "ปลอดภัยที่สุด" in detected_absolute
+
+    # 2. Test replacements suggestion
+    suggestions = suggest_replacements(text_with_absolute)
+    assert suggestions["ไม่ก่อภูมิแพ้"] == "เหมาะสำหรับใช้ในชีวิตประจำวัน"
+    assert suggestions["ปลอดภัยที่สุด"] == "สะอาด น่าใช้"
+
+    # 3. Test score deductions
+    # Base case: Fully compliant draft
+    # Contains: Fact ("หนา 2 ชั้น"), CTA ("สั่งซื้อเลย"), no banned words, no weak placeholders
+    compliant_draft = {
+        "body_content": "ทิชชู SoClean หนา 2 ชั้น อ่อนโยนและสะอาด ฝุ่นน้อย สั่งซื้อเลยวันนี้!"
+    }
+    score_compliant = calculate_review_score(compliant_draft)
+    assert score_compliant == 100
+    assert map_score_to_status(score_compliant) == "ready_to_approve"
+
+    # Case A: Medical claim violation (-30)
+    medical_draft = {
+        "body_content": "ทิชชู SoClean หนา 2 ชั้น ช่วยฆ่าเชื้อโรค สั่งซื้อเลยวันนี้!"
+    }
+    score_medical = calculate_review_score(medical_draft)
+    assert score_medical == 70  # 100 - 30
+    assert map_score_to_status(score_medical) == "revision_required"
+
+    # Case B: Absolute claim violation (-20)
+    absolute_draft = {
+        "body_content": "ทิชชู SoClean หนา 2 ชั้น ปลอดภัยที่สุด สั่งซื้อเลยวันนี้!"
+    }
+    score_absolute = calculate_review_score(absolute_draft)
+    assert score_absolute == 80  # 100 - 20
+    assert map_score_to_status(score_absolute) == "minor_revision_suggested"
+
+    # Case C: Missing CTA (-10)
+    missing_cta_draft = {
+        "body_content": "ทิชชู SoClean หนา 2 ชั้น อ่อนโยนและสะอาด ฝุ่นน้อย"
+    }
+    score_missing_cta = calculate_review_score(missing_cta_draft)
+    assert score_missing_cta == 90  # 100 - 10
+    
+    # Case D: Missing Product Fact (-10)
+    missing_fact_draft = {
+        "body_content": "ทิชชู SoClean อ่อนโยนและสะอาด ฝุ่นน้อย สั่งซื้อเลยวันนี้!"
+    }
+    score_missing_fact = calculate_review_score(missing_fact_draft)
+    assert score_missing_fact == 90  # 100 - 10
+
+    # Case E: Weak placeholder (-10)
+    weak_draft = {
+        "body_content": "ทิชชู SoClean หนา 2 ชั้น คุณภาพดี สั่งซื้อเลยวันนี้!"
+    }
+    score_weak = calculate_review_score(weak_draft)
+    assert score_weak == 90  # 100 - 10
+
+
+

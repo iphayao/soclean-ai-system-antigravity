@@ -7,6 +7,12 @@ from app.database import SessionLocal
 from app.models import Brand, Campaign, ContentItem, AgentRunStep
 from .state import ContentFactoryState
 from .llm import LLMService
+from app.rules.claim_rules import (
+    detect_claim_risks,
+    suggest_replacements,
+    calculate_review_score,
+    map_score_to_status
+)
 
 def get_db_session(config: RunnableConfig = None):
     if config and hasattr(config, "get") and config.get("configurable"):
@@ -262,10 +268,39 @@ def generate_visual_briefs(state: ContentFactoryState, config: RunnableConfig = 
 @log_step("review_content")
 def review_content(state: ContentFactoryState, config: RunnableConfig = None) -> Dict[str, Any]:
     db, should_close = get_db_session(config)
+    
+    drafts = state.get("content_drafts", [])
+    has_banned = False
+    feedback_parts = []
+    
+    # 1. Run deterministic rules check first
+    for draft in drafts:
+        body = draft.get("body_content", "")
+        risks = detect_claim_risks(body)
+        if risks:
+            has_banned = True
+            score = calculate_review_score(draft)
+            status = map_score_to_status(score)
+            replacements = suggest_replacements(body)
+            rep_str = ", ".join(f"'{k}' -> '{v}'" for k, v in replacements.items())
+            feedback_parts.append(
+                f"Platform {draft.get('platform')}: Banned claims found {risks}. "
+                f"Score: {score} ({status}). Suggested replacements: {rep_str}."
+            )
+            
+    if has_banned:
+        if should_close:
+            db.close()
+        return {
+            "review_passed": False,
+            "review_feedback": " | ".join(feedback_parts)
+        }
+        
+    # 2. Proceed to LLM reviewer call if no banned claims found
     llm = LLMService(run_id=state.get("run_id"), db_session=db)
     
     variables = {
-        "content_drafts": json.dumps(state.get("content_drafts", []), default=str)
+        "content_drafts": json.dumps(drafts, default=str)
     }
     
     res = llm.generate("reviewer", variables)
